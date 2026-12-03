@@ -28,6 +28,8 @@ Then open <http://localhost:8123>.
 3. Make sure that domain is listed under Firebase **Authentication → Settings → Authorized domains**.
 4. Send your teammates the link. They create an account and ask for access, and you approve them under **Members**. You can also add their email addresses there yourself.
 
+**Before each push, run `python tools/stamp.py`.** It updates the version stamps in `index.html`. Browsers keep the site's files for up to 10 minutes, and the stamps make sure nobody ends up with a mix of old and new files after an update.
+
 For a second, separate chart, add `?chart=some-name` to the link. Each name is its own chart, and the same members can open all of them.
 
 ## Testing with the Firebase emulators (optional, for development)
