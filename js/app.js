@@ -405,8 +405,8 @@ function patchFor(task, field, raw) {
     case 'start': {
       if (!isISODate(raw)) return null;
       if (task.type === 'milestone') return { start: raw, end: raw };
-      // Moving the start keeps the task's length.
-      return { start: raw, end: addDays(raw, spanDays(task.start, task.end) - 1) };
+      // The end stays put, unless the new start is after it.
+      return { start: raw, end: raw > task.end ? raw : task.end };
     }
     case 'end': {
       if (!isISODate(raw)) return null;
