@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Team Gantt</title>
-  <link rel="stylesheet" href="css/app.css?v=ece4627a19">
+  <link rel="stylesheet" href="css/app.css?v=fdeb8f7fa8">
   <!-- importmap:start -->
   <script type="importmap">
   {
     "imports": {
-      "./js/app.js": "./js/app.js?v=f8ed9d8744",
+      "./js/app.js": "./js/app.js?v=7033e44ebe",
       "./js/config.js": "./js/config.js?v=c09c3fca98",
-      "./js/firebase-store.js": "./js/firebase-store.js?v=90933d2bb6",
+      "./js/firebase-store.js": "./js/firebase-store.js?v=244c92b0d1",
       "./js/model.js": "./js/model.js?v=f54fae3ead",
       "./js/sample.js": "./js/sample.js?v=e98d99379a",
       "./js/store.js": "./js/store.js?v=c6340a02aa",
@@ -21,7 +21,7 @@
   }
   </script>
   <!-- importmap:end -->
-  <script type="module" src="js/app.js?v=f8ed9d8744"></script>
+  <script type="module" src="js/app.js?v=7033e44ebe"></script>
 </head>
 <body>
   <header class="topbar">
@@ -117,12 +117,21 @@
       <h2>People</h2>
       <button class="icon-btn" aria-label="Close">✕</button>
     </form>
-    <p class="muted">People you can assign to tasks. Everyone with access to the chart can edit this list.</p>
+    <p class="muted">People you can assign to tasks. Everyone with access to the chart can edit this list. People who sign in are added automatically; if you were already on the list under another entry, click <strong>This is me</strong> next to it.</p>
     <div id="people-list" class="people-list"></div>
     <form id="add-person" class="add-person">
       <input id="new-person-name" placeholder="Name" aria-label="New person's name" autocomplete="off">
       <button class="btn primary">Add person</button>
     </form>
+  </dialog>
+
+  <dialog id="claim-dialog" class="dialog">
+    <form method="dialog" class="dialog-head">
+      <h2>Are you already on the list?</h2>
+      <button class="icon-btn" aria-label="Close" value="new">✕</button>
+    </form>
+    <p class="muted">Someone may have added you to People before you signed up. If one of these is you, pick it so tasks assigned to that name show up as yours.</p>
+    <form method="dialog" id="claim-list" class="claim-list"></form>
   </dialog>
 
   <dialog id="members-dialog" class="dialog">

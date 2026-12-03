@@ -217,12 +217,15 @@ export class FirestoreStore {
       this.loaded.tasks = true;
       this.emit();
     }, fail));
-    this.unsubs.push(onSnapshot(this.peopleCol, (snap) => {
+    // Metadata changes too, so we know when the list has come from the server
+    // and not just the offline copy (see peopleSynced).
+    this.unsubs.push(onSnapshot(this.peopleCol, { includeMetadataChanges: true }, (snap) => {
       for (const ch of snap.docChanges()) {
         if (ch.type === 'removed') this.people.delete(ch.doc.id);
         else this.people.set(ch.doc.id, { ...ch.doc.data(), id: ch.doc.id });
       }
       this.loaded.people = true;
+      this.peopleSynced = this.peopleSynced || !snap.metadata.fromCache;
       this.emit();
     }, fail));
     this.unsubs.push(onSnapshot(this.chartRef, (snap) => {
@@ -333,6 +336,25 @@ export class FirestoreStore {
   putPerson(person) {
     const { id, ...data } = person;
     return this.write([['set', this.personRef(id), data]]);
+  }
+
+  /**
+   * Link a person on the list to a sign-in email. If that account was linked
+   * to another person (mergeFromId), that entry is removed and its tasks are
+   * assigned to this person instead.
+   */
+  claimPerson(personId, email, mergeFromId = null) {
+    const ops = [['merge', this.personRef(personId), { email }]];
+    if (mergeFromId && mergeFromId !== personId) {
+      ops.push(['delete', this.personRef(mergeFromId)]);
+      for (const [tid, t] of this.tasks) {
+        if (t.assignees.includes(mergeFromId)) {
+          const assignees = [...new Set(t.assignees.map((a) => (a === mergeFromId ? personId : a)))];
+          ops.push(['merge', this.taskRef(tid), this.stamp({ assignees })]);
+        }
+      }
+    }
+    return this.write(ops);
   }
 
   deletePerson(id) {

@@ -1192,6 +1192,7 @@ function renderPeopleList() {
       <div class="person-row" data-person="${escapeHtml(p.id)}">
         <input type="color" value="${escapeHtml(p.color)}" data-pfield="color" aria-label="Colour for ${escapeHtml(p.name)}">
         <input type="text" value="${escapeHtml(p.name)}" data-pfield="name" aria-label="Name">
+        ${personTag(p)}
         <span class="count">${counts.get(p.id) || 0} task${counts.get(p.id) === 1 ? '' : 's'}</span>
         <button class="icon-btn danger" data-pdelete title="Remove ${escapeHtml(p.name)}">${ICON.trash}</button>
       </div>`).join('')
@@ -1220,6 +1221,10 @@ els.peopleList.addEventListener('keydown', (e) => {
 });
 
 els.peopleList.addEventListener('click', (e) => {
+  if (e.target.closest('[data-pclaim]')) {
+    claimFromList(state.people.get(e.target.closest('[data-person]').dataset.person));
+    return;
+  }
   if (!e.target.closest('[data-pdelete]')) return;
   const row = e.target.closest('[data-person]');
   const person = state.people.get(row.dataset.person);
@@ -1231,17 +1236,112 @@ els.peopleList.addEventListener('click', (e) => {
   if (confirm(msg)) store.deletePerson(person.id);
 });
 
+function nextPersonColor() {
+  const used = new Set([...state.people.values()].map((p) => p.color));
+  return PERSON_COLORS.find((c) => !used.has(c)) || PERSON_COLORS[state.people.size % PERSON_COLORS.length];
+}
+
 $('#add-person').addEventListener('submit', (e) => {
   e.preventDefault();
   const input = $('#new-person-name');
   const name = input.value.trim();
   if (!name) return;
-  const used = new Set([...state.people.values()].map((p) => p.color));
-  const color = PERSON_COLORS.find((c) => !used.has(c)) || PERSON_COLORS[state.people.size % PERSON_COLORS.length];
   input.value = '';
-  store.putPerson({ id: uid(), name, color });
+  store.putPerson({ id: uid(), name, color: nextPersonColor() });
   input.focus();
 });
+
+// ---- People linked to sign-in accounts ---------------------------------------
+// A person on the list can carry the email of the account that is them. Each
+// signed-in member gets one: on their first visit they are linked to a person
+// already on the list, or added as a new one. "This is me" moves the link.
+
+const claimDialog = $('#claim-dialog');
+let myPersonChecked = false;
+
+function myEmail() {
+  return account ? account.user.email.toLowerCase() : null;
+}
+
+function myName() {
+  return (account.user.displayName || account.user.email.split('@')[0]).trim();
+}
+
+function myPerson() {
+  const email = myEmail();
+  return email ? [...state.people.values()].find((p) => p.email === email) : null;
+}
+
+function personTag(p) {
+  if (!account || !store.claimPerson) return '';
+  if (p.email && p.email === myEmail()) return '<span class="person-tag you">you</span>';
+  const linked = p.email ? `<span class="person-tag" title="Signed in as ${escapeHtml(p.email)}">linked</span>` : '';
+  return `${linked}<button class="link-btn" data-pclaim title="Link ${escapeHtml(p.name)} to your account">This is me</button>`;
+}
+
+function addMyself(name) {
+  const email = myEmail();
+  // One id per account, so two open tabs can't add the same person twice.
+  const id = `acct_${email.replace(/[^\w.@-]/g, '_')}`;
+  store.putPerson({ id, name, color: nextPersonColor(), email });
+  toast(`You've been added to People as ${name}.`);
+}
+
+/** Once per visit, after the people list has loaded from the server. */
+function ensureMyPerson() {
+  if (myPersonChecked || !account || !store.claimPerson || !store.peopleSynced) return;
+  myPersonChecked = true;
+  if (myPerson()) return;
+  const name = myName();
+  const free = [...state.people.values()].filter((p) => !p.email);
+  const same = free.find((p) => p.name.trim().toLowerCase() === name.toLowerCase());
+  if (same) {
+    store.claimPerson(same.id, myEmail());
+    toast(`You're linked to ${same.name} in People.`);
+  } else if (free.length) {
+    openClaimDialog(free, name);
+  } else {
+    addMyself(name);
+  }
+}
+
+function openClaimDialog(free, name) {
+  $('#claim-list').innerHTML = `
+    ${free.map((p) => `
+      <button class="claim-option" value="${escapeHtml(p.id)}">
+        <span class="avatar" style="--c:${escapeHtml(p.color || '#98a2b3')}">${escapeHtml(initials(p.name))}</span>
+        <span>${escapeHtml(p.name)}</span>
+      </button>`).join('')}
+    <button class="btn primary claim-new" value="new">No, add me as ${escapeHtml(name)}</button>`;
+  claimDialog.returnValue = '';
+  claimDialog.showModal();
+}
+
+claimDialog.addEventListener('close', () => {
+  if (myPerson()) return;
+  const id = claimDialog.returnValue;
+  const person = id && id !== 'new' ? state.people.get(id) : null;
+  if (person && !person.email) {
+    store.claimPerson(person.id, myEmail());
+    toast(`You're linked to ${person.name}.`);
+  } else {
+    addMyself(myName());
+  }
+});
+
+function claimFromList(person) {
+  if (!person) return;
+  const mine = myPerson();
+  const notes = [];
+  if (person.email) notes.push(`${person.name} is currently linked to ${person.email}. They'll be unlinked.`);
+  if (mine) {
+    const n = [...state.tasks.values()].filter((t) => t.assignees.includes(mine.id)).length;
+    notes.push(`Your current entry, ${mine.name}, will be removed${n ? ` and its ${n} task${n === 1 ? '' : 's'} assigned to ${person.name}` : ''}.`);
+  }
+  if (notes.length && !confirm(`Link ${person.name} to your account?\n\n${notes.join('\n')}`)) return;
+  store.claimPerson(person.id, myEmail(), mine?.id);
+  toast(`${person.name} is now you.`);
+}
 
 // ---- Toolbar ----------------------------------------------------------------
 
@@ -1621,6 +1721,7 @@ function useStore(s) {
     state = snap;
     gate.hidden = true;
     render();
+    ensureMyPerson();
   });
   store.onSyncState(({ pending }) => {
     lastPending = pending;
