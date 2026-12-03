@@ -289,7 +289,7 @@ function rowCells(node) {
 }
 
 function avatarHTML(p) {
-  return `<span class="avatar" style="--c:${escapeHtml(p.color)}" title="${escapeHtml(p.name)}">${escapeHtml(initials(p.name))}</span>`;
+  return `<span class="avatar" style="--c:${escapeHtml(personColor(p))}" title="${escapeHtml(p.name)}">${escapeHtml(initials(p.name))}</span>`;
 }
 
 function avatarsHTML(ids) {
@@ -960,7 +960,7 @@ function renderDetails() {
     return;
   }
   const t = node.task;
-  const peopleSig = [...state.people.values()].map((p) => `${p.id}:${p.name}:${p.color}`).join(',');
+  const peopleSig = [...state.people.values()].map((p) => `${p.id}:${p.name}:${personColor(p)}`).join(',');
   const key = [t.id, t.type, node.isSummary, peopleSig].join('|');
   if (panel.dataset.key !== key) {
     panel.innerHTML = detailsHTML(node);
@@ -1209,6 +1209,54 @@ function groupHeading(people, i, cls) {
   return `<div class="${cls}">${escapeHtml(g || 'No group')}</div>`;
 }
 
+// Everyone in a group shares the group's colour. Group colours live in the
+// chart settings (meta.groupColors); a new group gets a colour no other group
+// uses, saved by whoever sees it first. People without a group keep their own.
+
+const groupColorsSaving = new Set();
+
+function groupColor(group) {
+  const saved = state.meta.groupColors?.[group];
+  if (saved) return saved;
+  // Not saved yet: pick the same colour ensureGroupColors is about to save.
+  return pickGroupColors()[group] || PERSON_COLORS[0];
+}
+
+function personColor(p) {
+  const g = personGroup(p);
+  return g ? groupColor(g) : p.color || '#98a2b3';
+}
+
+/** Colours for groups that don't have one yet, avoiding colours already taken. */
+function pickGroupColors() {
+  const saved = state.meta.groupColors || {};
+  const used = new Set(groupNames().map((g) => saved[g]).filter(Boolean));
+  // Also try to stay clear of people who have no group.
+  const solo = new Set([...state.people.values()].filter((p) => !personGroup(p)).map((p) => p.color));
+  const picks = {};
+  for (const g of groupNames()) {
+    if (saved[g]) continue;
+    const c = PERSON_COLORS.find((x) => !used.has(x) && !solo.has(x))
+      || PERSON_COLORS.find((x) => !used.has(x))
+      || PERSON_COLORS[Object.keys(saved).length % PERSON_COLORS.length];
+    used.add(c);
+    picks[g] = c;
+  }
+  return picks;
+}
+
+function setGroupColor(group, color) {
+  store.patchMeta({ groupColors: { ...(state.meta.groupColors || {}), [group]: color } });
+}
+
+function ensureGroupColors() {
+  const picks = Object.entries(pickGroupColors()).filter(([g]) => !groupColorsSaving.has(g));
+  if (!picks.length) return;
+  for (const [g] of picks) groupColorsSaving.add(g);
+  store.patchMeta({ groupColors: { ...(state.meta.groupColors || {}), ...Object.fromEntries(picks) } })
+    .finally(() => { for (const [g] of picks) groupColorsSaving.delete(g); });
+}
+
 /** "group:Design" when the person filter is set to a whole group. */
 function filterGroup() {
   return ui.filter?.startsWith('group:') ? ui.filter.slice(6) : null;
@@ -1233,7 +1281,9 @@ function renderPeopleList() {
   els.peopleList.innerHTML = people.length
     ? people.map((p) => `
       <div class="person-row" data-person="${escapeHtml(p.id)}">
-        <input type="color" value="${escapeHtml(p.color)}" data-pfield="color" aria-label="Colour for ${escapeHtml(p.name)}">
+        <input type="color" value="${escapeHtml(personColor(p))}" data-pfield="color"
+          ${personGroup(p) ? `title="Colour of the ${escapeHtml(personGroup(p))} group (changes it for everyone in the group)"` : ''}
+          aria-label="${personGroup(p) ? `Colour of the ${escapeHtml(personGroup(p))} group` : `Colour for ${escapeHtml(p.name)}`}">
         <input type="text" value="${escapeHtml(p.name)}" data-pfield="name" aria-label="Name">
         <input type="text" class="group-input" value="${escapeHtml(p.group || '')}" data-pfield="group" list="group-options" placeholder="Group" aria-label="Group for ${escapeHtml(p.name)}">
         ${personTag(p) && `<span class="person-link">${personTag(p)}</span>`}
@@ -1258,6 +1308,10 @@ els.peopleList.addEventListener('change', (e) => {
     return;
   }
   e.target.blur();
+  if (field === 'color' && personGroup(person)) {
+    setGroupColor(personGroup(person), value);
+    return;
+  }
   store.putPerson({ ...person, [field]: value });
 });
 
@@ -1357,7 +1411,7 @@ function openClaimDialog(free, name) {
   $('#claim-list').innerHTML = `
     ${free.map((p) => `
       <button class="claim-option" value="${escapeHtml(p.id)}">
-        <span class="avatar" style="--c:${escapeHtml(p.color || '#98a2b3')}">${escapeHtml(initials(p.name))}</span>
+        <span class="avatar" style="--c:${escapeHtml(personColor(p))}">${escapeHtml(initials(p.name))}</span>
         <span>${escapeHtml(p.name)}</span>
       </button>`).join('')}
     <button class="btn primary claim-new" value="new">No, add me as ${escapeHtml(name)}</button>`;
@@ -1777,6 +1831,7 @@ function useStore(s) {
     gate.hidden = true;
     render();
     ensureMyPerson();
+    ensureGroupColors();
   });
   store.onSyncState(({ pending }) => {
     lastPending = pending;

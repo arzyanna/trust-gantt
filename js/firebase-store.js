@@ -376,7 +376,7 @@ export class FirestoreStore {
       format: 'team-gantt',
       version: 1,
       exportedAt: new Date().toISOString(),
-      meta: { title: this.meta.title },
+      meta: { title: this.meta.title, ...(this.meta.groupColors ? { groupColors: this.meta.groupColors } : {}) },
       people: [...this.people.values()],
       tasks: [...this.tasks.values()],
     };
@@ -402,7 +402,10 @@ export class FirestoreStore {
       const { id, ...rest } = t;
       ops.push(['set', this.taskRef(id), this.stamp(rest)]);
     }
-    ops.push(['merge', this.chartRef, { title: data.meta?.title || 'Untitled project' }]);
+    ops.push(['set', this.chartRef, {
+      title: data.meta?.title || 'Untitled project',
+      ...(data.meta?.groupColors ? { groupColors: data.meta.groupColors } : {}),
+    }]);
     return this.write(ops);
   }
 }
