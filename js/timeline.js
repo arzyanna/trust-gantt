@@ -133,6 +133,7 @@ export class Timeline {
     this.body.style.height = `${height}px`;
     this.header.innerHTML = this.headerHTML();
     this.body.innerHTML = this.gridHTML()
+      + this.milestoneColumnsHTML(tree, rowH)
       + rows.map((node, i) => this.rowHTML(node, i, rowH, people, selectedId, filterInfo)).join('')
       + this.linksSVG(height);
 
@@ -228,6 +229,42 @@ export class Timeline {
       parts.push(`<div class="tl-today" style="left:${this.x(today) + r.ppd / 2 - 1}px"></div>`);
     }
     return `<div class="tl-grid">${parts.join('')}</div>`;
+  }
+
+  /**
+   * A faint column on each milestone's date. A top-level milestone's column
+   * runs down the whole chart; one inside a group covers only that group's
+   * rows (just the group's own row when it is collapsed).
+   */
+  milestoneColumnsHTML(tree, rowH) {
+    const r = this.range;
+    const rows = this.rows;
+    const parts = [];
+    for (const node of tree.byId.values()) {
+      if (node.task.type !== 'milestone' || node.isSummary) continue;
+      const parent = node.parent;
+      let top;
+      let bottom;
+      if (!parent) {
+        if (!this.rowIndex.has(node.task.id)) continue;
+        top = 0;
+        bottom = rows.length;
+      } else {
+        const pi = this.rowIndex.get(parent.task.id);
+        if (pi === undefined) continue;
+        let last = pi;
+        while (last + 1 < rows.length && rows[last + 1].depth > parent.depth) last += 1;
+        // Shown when the milestone's row is, or when its group is collapsed.
+        if (!this.rowIndex.has(node.task.id) && last !== pi) continue;
+        top = pi;
+        bottom = last + 1;
+      }
+      const c = this.colorOf(node);
+      const title = `${node.task.title || 'Untitled'} · ${fmtDate(node.task.start, true)}`;
+      parts.push(`<div class="tl-ms-col${parent ? '' : ' top'}" title="${escapeHtml(title)}" style="${c ? `--c:${escapeHtml(c)};` : ''}`
+        + `left:${this.x(node.task.start)}px;width:${Math.max(r.ppd, 2)}px;top:${top * rowH}px;height:${(bottom - top) * rowH}px"></div>`);
+    }
+    return parts.length ? `<div class="tl-ms-cols">${parts.join('')}</div>` : '';
   }
 
   // ---- Rows and bars ------------------------------------------------------

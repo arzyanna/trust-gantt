@@ -546,3 +546,14 @@ body.tl-linking, body.tl-linking * { cursor: crosshair !important; user-select: 
 .dates-note .link-btn { font-size: 12px; }
 .tl-bar.summary.outside { background: #d92d20; }
 .tl-bar.summary.outside::before, .tl-bar.summary.outside::after { border-top-color: #d92d20; }
+
+/* ---- Milestone columns ---------------------------------------------------- */
+
+.tl-ms-cols { position: absolute; inset: 0; pointer-events: none; }
+.tl-ms-col {
+  position: absolute; background: color-mix(in srgb, var(--c, var(--milestone)) 12%, transparent);
+  border-left: 1px dashed color-mix(in srgb, var(--c, var(--milestone)) 45%, transparent);
+  border-right: 1px dashed color-mix(in srgb, var(--c, var(--milestone)) 45%, transparent);
+  box-sizing: border-box;
+}
+.tl-ms-col.top { background: color-mix(in srgb, var(--c, var(--milestone)) 16%, transparent); }
