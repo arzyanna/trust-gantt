@@ -1557,7 +1557,14 @@ gate.addEventListener('click', (e) => {
     });
   } else if (act === 'request') {
     gateBusy(btn, async () => {
-      await session.requestAccess(user);
+      try {
+        await session.requestAccess(user);
+      } catch (err) {
+        if (err.code === 'permission-denied') {
+          throw new Error("The database refused the request. Sign out and back in, then try again. If it keeps happening, the chart's admin should check that the Firestore rules published in the Firebase console include the accessRequests section from firestore.rules.");
+        }
+        throw err;
+      }
       showGate('pending', { email: user.email });
       watchForApproval(user);
     });
@@ -1669,6 +1676,7 @@ async function enterWith(user) {
   showGate('loading', { text: 'Checking access…' });
   let m;
   try {
+    await session.ensureFreshToken(user);
     m = await session.membership(user);
   } catch (err) {
     showGate('error', { message: err.message });

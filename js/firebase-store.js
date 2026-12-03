@@ -96,6 +96,17 @@ export class FirebaseSession {
     return user.emailVerified;
   }
 
+  /**
+   * The database checks the sign-in token, not the account. A token issued
+   * before the person confirmed their email still says "not confirmed" (for
+   * example after they clicked the link and reloaded), so get a new one.
+   */
+  async ensureFreshToken(user) {
+    if (!user?.emailVerified) return;
+    const token = await user.getIdTokenResult();
+    if (!token.claims.email_verified) await user.getIdToken(true);
+  }
+
   get currentUser() {
     return this.auth.currentUser;
   }
@@ -114,9 +125,17 @@ export class FirebaseSession {
     }
   }
 
-  requestAccess(user) {
+  async requestAccess(user) {
     const email = user.email.toLowerCase();
-    return setDoc(this.requestRef(email), { email, name: user.displayName || '', requestedAt: Date.now() });
+    const write = () => setDoc(this.requestRef(email), { email, name: user.displayName || '', requestedAt: Date.now() });
+    try {
+      await write();
+    } catch (err) {
+      if (err.code !== 'permission-denied') throw err;
+      // Possibly an outdated token: get a fresh one and try once more.
+      await user.getIdToken(true);
+      await write();
+    }
   }
 
   watchRequests(cb, onError) {
