@@ -54,7 +54,8 @@ This sets up the free backend: a database that syncs live (Firestore), Google si
    - Public-facing name: e.g. `Lab Gantt`.
    - Support email: pick your email.
    - Click **Save**.
-3. *(Optional, for people without a Google account)*: click **Add new provider → Email/Password** → enable **Email link (passwordless sign-in)** → **Save**. Leave plain "Email/Password" off unless you want people to create passwords.
+3. So people without a Google account can create one: click **Add new provider → Email/Password**, turn on the first switch (**Email/Password**), leave **Email link (passwordless sign-in)** off, and click **Save**.
+4. *(Optional)* Under **Templates**, you can change the sender name and wording of the "confirm your email" and "reset password" messages. They come from `noreply@<your-project>.firebaseapp.com`, so tell people to check their spam folder.
 
 ---
 
@@ -118,6 +119,19 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Access requests: anyone signed in with a confirmed email can ask for
+    // access for their own address. Only admins can see the list and act on it.
+    match /accessRequests/{reqEmail} {
+      allow create: if signedIn()
+        && reqEmail == myEmail()
+        && request.resource.data.keys().hasOnly(['email', 'name', 'requestedAt'])
+        && request.resource.data.email == myEmail()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 100;
+      allow read, delete: if isAdmin() || (signedIn() && reqEmail == myEmail());
+      allow update: if false;
+    }
+
     // Charts and everything inside them (tasks, people, etc.)
     match /charts/{chartId} {
       allow read, write: if isMember();
@@ -134,6 +148,7 @@ service cloud.firestore {
 What these rules do:
 - Only people listed in `members` can read or edit anything. Everyone else, including people who are signed in, sees nothing.
 - Only admins can change the member list.
+- Anyone signed in with a confirmed email address can file an access request for their own address. Only admins can see requests and approve or decline them.
 
 ---
 
@@ -153,7 +168,10 @@ The Firebase console ignores the rules above, so you can create the first admin 
 
 ### Adding teammates
 
-Once you're signed in to the app as an admin, use the **Members** button in the top bar to add, remove or promote people. You don't need the console for this. Each person signs in with Google using exactly the email address you add.
+There are two ways, and neither needs the console:
+
+- **They ask:** send them the link. They click **Create account** (or **Continue with Google**), confirm their email, and click **Ask for access**. Admins see **Members · 1 waiting** in the top bar and approve the request with one click.
+- **You add them:** under **Members**, enter their email address. They can then sign in right away, with Google or with an email-and-password account for that address.
 
 ---
 

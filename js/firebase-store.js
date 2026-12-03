@@ -3,6 +3,7 @@
 //
 // Firestore layout:
 //   members/{email}                  { role: 'admin' | 'member', name }
+//   accessRequests/{email}           { email, name, requestedAt }  (waiting for an admin)
 //   charts/{chartId}                 { title }
 //   charts/{chartId}/tasks/{taskId}  task fields (see model.js)
 //   charts/{chartId}/people/{id}     { name, color }
@@ -12,7 +13,8 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js';
 import {
   getAuth, onAuthStateChanged, signInWithPopup, signInWithCredential, GoogleAuthProvider,
-  signOut, connectAuthEmulator,
+  signOut, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+  sendEmailVerification, sendPasswordResetEmail, updateProfile,
 } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
@@ -58,6 +60,84 @@ export class FirebaseSession {
   signOut() {
     return signOut(this.auth);
   }
+
+  // ---- Email and password accounts ----------------------------------------
+
+  async signUpWithEmail(name, email, password) {
+    const cred = await createUserWithEmailAndPassword(this.auth, email.trim(), password);
+    if (name) await updateProfile(cred.user, { displayName: name.trim() });
+    await sendEmailVerification(cred.user);
+    return cred.user;
+  }
+
+  signInWithEmail(email, password) {
+    return signInWithEmailAndPassword(this.auth, email.trim(), password);
+  }
+
+  resetPassword(email) {
+    return sendPasswordResetEmail(this.auth, email.trim());
+  }
+
+  resendVerification() {
+    return sendEmailVerification(this.auth.currentUser);
+  }
+
+  /** Email/password accounts must confirm their address before they can do anything. */
+  needsVerification(user) {
+    return !user.emailVerified && user.providerData.some((p) => p.providerId === 'password');
+  }
+
+  /** Re-check whether the address has been confirmed; refreshes the sign-in token if so. */
+  async refreshVerified() {
+    const user = this.auth.currentUser;
+    if (!user) return false;
+    await user.reload();
+    if (user.emailVerified) await user.getIdToken(true);
+    return user.emailVerified;
+  }
+
+  get currentUser() {
+    return this.auth.currentUser;
+  }
+
+  // ---- Access requests ----------------------------------------------------
+
+  requestRef(email) {
+    return doc(this.db, 'accessRequests', email.toLowerCase());
+  }
+
+  async hasRequested(user) {
+    try {
+      return (await getDoc(this.requestRef(user.email))).exists();
+    } catch {
+      return false;
+    }
+  }
+
+  requestAccess(user) {
+    const email = user.email.toLowerCase();
+    return setDoc(this.requestRef(email), { email, name: user.displayName || '', requestedAt: Date.now() });
+  }
+
+  watchRequests(cb, onError) {
+    return onSnapshot(collection(this.db, 'accessRequests'), (snap) => {
+      cb(snap.docs.map((d) => ({ ...d.data(), email: d.id })).sort((a, b) => (a.requestedAt || 0) - (b.requestedAt || 0)));
+    }, onError);
+  }
+
+  /** Make the requester a member and clear the request, in one step. */
+  approveRequest(req, role = 'member') {
+    const batch = writeBatch(this.db);
+    batch.set(doc(this.db, 'members', req.email), { role, name: req.name || '' }, { merge: true });
+    batch.delete(this.requestRef(req.email));
+    return batch.commit();
+  }
+
+  declineRequest(email) {
+    return deleteDoc(this.requestRef(email));
+  }
+
+  // ---- Members --------------------------------------------------------------
 
   /** { member: bool, role } for the signed-in user. Non-members can't read the list at all. */
   async membership(user) {

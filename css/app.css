@@ -480,3 +480,32 @@ body.tl-linking, body.tl-linking * { cursor: crosshair !important; user-select: 
 
 .member-row .member-email { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .member-row select, #new-member-role { border: 1px solid var(--line-strong); border-radius: 6px; padding: 5px 6px; background: #fff; }
+
+/* ---- Sign-in screen forms, access requests ----------------------------- */
+
+.gate-tabs { display: flex; border-bottom: 1px solid var(--line); margin: 0 0 16px; }
+.gate-tabs button {
+  flex: 1; border: 0; background: none; padding: 8px 0; cursor: pointer; color: var(--muted);
+  border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 600;
+}
+.gate-tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
+.btn.google { width: 100%; padding: 8px 12px; font-weight: 600; }
+.gate-or { display: flex; align-items: center; gap: 10px; color: var(--faint); font-size: 12px; margin: 14px 0; }
+.gate-or::before, .gate-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.gate-form { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.gate-form input {
+  border: 1px solid var(--line-strong); border-radius: 6px; padding: 8px 10px; background: #fff; width: 100%;
+}
+.gate-form input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px #2563eb22; }
+.gate-form .btn.big { margin: 4px 0 0; }
+.gate-error { color: #b42318; font-size: 13px; min-height: 0; }
+.gate-error:empty { display: none; }
+.gate-links { display: flex; gap: 16px; justify-content: center; margin-top: 10px; }
+.gate-card .link-btn { align-self: center; margin-top: 8px; }
+.muted.small { font-size: 12px; }
+
+.requests { background: #fffaeb; border: 1px solid #fedf89; border-radius: 8px; padding: 10px 12px; margin: 10px 0 4px; }
+.requests h3 { margin: 0 0 8px; font-size: 13px; color: #b54708; }
+.request-row { margin-top: 6px; }
+.request-row .btn { padding: 3px 10px; font-size: 13px; }
+#manage-members.attention { color: #b54708; background: #fffaeb; border-color: #fedf89; font-weight: 600; }

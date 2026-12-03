@@ -31,6 +31,19 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Access requests: anyone signed in with a confirmed email can ask for
+    // access for their own address. Only admins can see the list and act on it.
+    match /accessRequests/{reqEmail} {
+      allow create: if signedIn()
+        && reqEmail == myEmail()
+        && request.resource.data.keys().hasOnly(['email', 'name', 'requestedAt'])
+        && request.resource.data.email == myEmail()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 100;
+      allow read, delete: if isAdmin() || (signedIn() && reqEmail == myEmail());
+      allow update: if false;
+    }
+
     // Charts and everything inside them (tasks, people, etc.)
     match /charts/{chartId} {
       allow read, write: if isMember();

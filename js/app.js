@@ -1414,40 +1414,158 @@ function toast(msg) {
 let session = null;
 let account = null; // { user, role } when signed in
 let lastPending = 0;
+let started = false;
+let pendingTimer = null;
 const gate = $('#gate');
 const gateBody = $('#gate-body');
+let gateMode = 'signin'; // 'signin' | 'signup' on the sign-in screen
+
+const AUTH_ERRORS = {
+  'auth/invalid-credential': 'Wrong email or password.',
+  'auth/wrong-password': 'Wrong email or password.',
+  'auth/user-not-found': 'Wrong email or password.',
+  'auth/invalid-email': "That doesn't look like an email address.",
+  'auth/email-already-in-use': 'There is already an account with this email. Sign in instead, or reset your password.',
+  'auth/weak-password': 'Use a password with at least 6 characters.',
+  'auth/missing-password': 'Enter a password.',
+  'auth/too-many-requests': 'Too many attempts. Wait a few minutes and try again.',
+  'auth/network-request-failed': "Couldn't reach the server. Check your internet connection.",
+  'auth/operation-not-allowed': "Email and password accounts aren't turned on in Firebase yet (Authentication → Sign-in method → Email/Password).",
+  'auth/account-exists-with-different-credential': 'This email already has an account that uses a different sign-in method. Try the other one.',
+};
+
+function authMessage(err) {
+  if (err?.code === 'auth/unauthorized-domain') {
+    return `This site's address isn't allowed to sign in yet. Add ${location.hostname} under Authentication → Settings → Authorized domains in the Firebase console.`;
+  }
+  return AUTH_ERRORS[err?.code] || err?.message || 'Something went wrong.';
+}
 
 function showGate(kind, info = {}) {
   gate.hidden = false;
+  gate.dataset.kind = kind;
+  const email = escapeHtml(info.email || '');
+  const switchAccount = '<button class="link-btn" data-gate="signout">Use a different account</button>';
   if (kind === 'loading') {
     gateBody.innerHTML = `<p class="muted">${escapeHtml(info.text || 'Connecting…')}</p>`;
   } else if (kind === 'signin') {
+    const up = gateMode === 'signup';
     gateBody.innerHTML = `
-      <p>Sign in to open this chart.</p>
-      <button class="btn primary big" data-gate="signin">Sign in with Google</button>
-      <p class="muted">Only people a chart admin has added can open it.</p>`;
-  } else if (kind === 'denied') {
+      <div class="gate-tabs" role="tablist">
+        <button role="tab" data-gate-mode="signin" class="${up ? '' : 'on'}" aria-selected="${!up}">Sign in</button>
+        <button role="tab" data-gate-mode="signup" class="${up ? 'on' : ''}" aria-selected="${up}">Create account</button>
+      </div>
+      <button class="btn google" data-gate="google">Continue with Google</button>
+      <div class="gate-or"><span>or with email</span></div>
+      <form class="gate-form" novalidate>
+        ${up ? '<input name="name" placeholder="Your name" autocomplete="name" aria-label="Your name">' : ''}
+        <input name="email" type="email" placeholder="Email" autocomplete="email" aria-label="Email">
+        <input name="password" type="password" placeholder="${up ? 'Choose a password (6+ characters)' : 'Password'}"
+          autocomplete="${up ? 'new-password' : 'current-password'}" aria-label="Password">
+        <div class="gate-error" role="alert"></div>
+        <button class="btn primary big">${up ? 'Create account' : 'Sign in'}</button>
+      </form>
+      ${up ? '' : '<button class="link-btn" data-gate="forgot">Forgot your password?</button>'}
+      <p class="muted small">${up
+        ? "After you create an account, an admin approves it before you can open the chart."
+        : 'New here? Choose <strong>Create account</strong>, then ask to be let in.'}</p>`;
+  } else if (kind === 'verify') {
     gateBody.innerHTML = `
-      <p><strong>${escapeHtml(info.email || 'This account')}</strong> doesn't have access to this chart.</p>
-      <p class="muted">Ask a chart admin to add this exact email address under <em>Members</em>, then reload this page.</p>
-      <button class="btn" data-gate="signout">Use a different account</button>`;
+      <p>We sent a confirmation link to <strong>${email}</strong>.</p>
+      <p class="muted">Open it, then come back here and press Continue. If it's not in your inbox, check your spam folder.</p>
+      <div class="gate-error" role="alert"></div>
+      <button class="btn primary big" data-gate="verified">Continue</button>
+      <div class="gate-links"><button class="link-btn" data-gate="resend">Send the link again</button>${switchAccount}</div>`;
+  } else if (kind === 'request') {
+    gateBody.innerHTML = `
+      <p>You're signed in as <strong>${email}</strong>, but you don't have access to this chart yet.</p>
+      <div class="gate-error" role="alert"></div>
+      <button class="btn primary big" data-gate="request">Ask for access</button>
+      <p class="muted small">An admin will see your request in their Members list.</p>
+      <div class="gate-links">${switchAccount}</div>`;
+  } else if (kind === 'pending') {
+    gateBody.innerHTML = `
+      <p>Your request is waiting for an admin to approve it.</p>
+      <p class="muted">Signed in as <strong>${email}</strong>. This page opens the chart by itself once you're approved, or you can check now.</p>
+      <button class="btn" data-gate="check">Check again</button>
+      <div class="gate-links">${switchAccount}</div>`;
   } else {
     gateBody.innerHTML = `
       <p>Something went wrong.</p>
       <p class="muted">${escapeHtml(info.message || '')}</p>
       <button class="btn" data-gate="reload">Try again</button>`;
   }
+  gateBody.querySelector('input')?.focus();
+}
+
+function gateError(msg) {
+  const el = gateBody.querySelector('.gate-error');
+  if (el) el.textContent = msg;
+  else showGate('error', { message: msg });
+}
+
+async function gateBusy(button, fn) {
+  if (button) button.disabled = true;
+  try {
+    await fn();
+  } catch (err) {
+    console.error(err);
+    gateError(authMessage(err));
+  } finally {
+    if (button?.isConnected) button.disabled = false;
+  }
 }
 
 gate.addEventListener('click', (e) => {
-  const act = e.target.closest('[data-gate]')?.dataset.gate;
-  if (act === 'signin') {
-    session.signIn().catch((err) => {
+  const modeBtn = e.target.closest('[data-gate-mode]');
+  if (modeBtn) {
+    const email = gateBody.querySelector('[name=email]')?.value || '';
+    gateMode = modeBtn.dataset.gateMode;
+    showGate('signin');
+    const input = gateBody.querySelector('[name=email]');
+    if (input) input.value = email;
+    return;
+  }
+  const btn = e.target.closest('[data-gate]');
+  const act = btn?.dataset.gate;
+  const user = session?.currentUser;
+  if (act === 'google') {
+    gateBusy(btn, () => session.signIn().catch((err) => {
       if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(err.code)) return;
-      const hint = err.code === 'auth/unauthorized-domain'
-        ? ` Add ${location.hostname} under Authentication → Settings → Authorized domains in the Firebase console.`
-        : '';
-      showGate('error', { message: `${err.message}${hint}` });
+      throw err;
+    }));
+  } else if (act === 'forgot') {
+    const email = gateBody.querySelector('[name=email]')?.value.trim();
+    if (!email) {
+      gateError('Type your email address above first, then click "Forgot your password?" again.');
+      return;
+    }
+    gateBusy(btn, async () => {
+      await session.resetPassword(email);
+      gateError('');
+      toast(`If there's an account for ${email}, a password reset link is on its way.`);
+    });
+  } else if (act === 'verified') {
+    gateBusy(btn, async () => {
+      if (await session.refreshVerified()) await enterWith(session.currentUser);
+      else gateError("It isn't confirmed yet. Click the link in the email first, then press Continue.");
+    });
+  } else if (act === 'resend') {
+    gateBusy(btn, async () => {
+      await session.resendVerification();
+      toast('Sent. Check your inbox (and spam folder).');
+    });
+  } else if (act === 'request') {
+    gateBusy(btn, async () => {
+      await session.requestAccess(user);
+      showGate('pending', { email: user.email });
+      watchForApproval(user);
+    });
+  } else if (act === 'check') {
+    gateBusy(btn, async () => {
+      const m = await session.membership(user);
+      if (m.member) await enterWith(user);
+      else toast('Not approved yet.');
     });
   } else if (act === 'signout') {
     session.signOut().then(() => location.reload());
@@ -1455,6 +1573,40 @@ gate.addEventListener('click', (e) => {
     location.reload();
   }
 });
+
+gate.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const name = form.elements.name?.value.trim() || '';
+  const email = form.elements.email.value.trim();
+  const password = form.elements.password.value;
+  if (gateMode === 'signup' && !name) {
+    gateError('Enter your name so admins know who is asking.');
+    return;
+  }
+  if (!email || !password) {
+    gateError('Enter your email and password.');
+    return;
+  }
+  const button = form.querySelector('button');
+  // onAuth (in boot) takes over once the account exists or is signed in.
+  gateBusy(button, () => (gateMode === 'signup'
+    ? session.signUpWithEmail(name, email, password)
+    : session.signInWithEmail(email, password)));
+});
+
+function watchForApproval(user) {
+  clearInterval(pendingTimer);
+  pendingTimer = setInterval(async () => {
+    try {
+      const m = await session.membership(user);
+      if (m.member) {
+        clearInterval(pendingTimer);
+        await enterWith(user);
+      }
+    } catch { /* try again next time */ }
+  }, 20000);
+}
 
 function useStore(s) {
   store = s;
@@ -1497,7 +1649,7 @@ function storeError(err) {
   console.error(err);
   if (err.code === 'permission-denied') {
     store?.stop();
-    showGate('denied', { email: account?.user.email });
+    showGate('request', { email: account?.user.email });
     return;
   }
   toast(`Couldn't save: ${err.message}`);
@@ -1507,6 +1659,42 @@ $('#sign-out').addEventListener('click', () => {
   session?.signOut().then(() => location.reload());
 });
 
+/** Decide what a signed-in person sees: confirm email, ask for access, wait, or the chart. */
+async function enterWith(user) {
+  if (started) return;
+  if (session.needsVerification(user)) {
+    showGate('verify', { email: user.email });
+    return;
+  }
+  showGate('loading', { text: 'Checking access…' });
+  let m;
+  try {
+    m = await session.membership(user);
+  } catch (err) {
+    showGate('error', { message: err.message });
+    return;
+  }
+  if (!m.member) {
+    if (await session.hasRequested(user)) {
+      showGate('pending', { email: user.email });
+      watchForApproval(user);
+    } else {
+      showGate('request', { email: user.email });
+    }
+    return;
+  }
+  clearInterval(pendingTimer);
+  started = true;
+  account = { user, role: m.role };
+  renderAccount();
+  renderSyncStatus();
+  showGate('loading', { text: 'Loading chart…' });
+  useStore(new FirestoreStoreClass(session.db, chartId, user, { onError: storeError }));
+  if (m.role === 'admin') watchAccessRequests();
+}
+
+let FirestoreStoreClass = null;
+
 async function boot() {
   const config = useEmulators ? emulatorConfig : firebaseConfig;
   if (!config) {
@@ -1515,41 +1703,22 @@ async function boot() {
     return;
   }
   showGate('loading');
-  let mod;
   try {
-    mod = await import('./firebase-store.js');
+    const mod = await import('./firebase-store.js');
+    FirestoreStoreClass = mod.FirestoreStore;
     session = new mod.FirebaseSession(config, { useEmulators });
   } catch (err) {
     console.error(err);
     showGate('error', { message: `Couldn't connect to Firebase (${err.message}). Check your internet connection and the settings in js/config.js.` });
     return;
   }
-  let started = false;
-  session.onAuth(async (user) => {
+  session.onAuth((user) => {
     if (!user) {
       if (started) location.reload();
       else showGate('signin');
       return;
     }
-    if (started) return;
-    showGate('loading', { text: 'Checking access…' });
-    let m;
-    try {
-      m = await session.membership(user);
-    } catch (err) {
-      showGate('error', { message: err.message });
-      return;
-    }
-    if (!m.member) {
-      showGate('denied', { email: user.email });
-      return;
-    }
-    started = true;
-    account = { user, role: m.role };
-    renderAccount();
-    renderSyncStatus();
-    showGate('loading', { text: 'Loading chart…' });
-    useStore(new mod.FirestoreStore(session.db, chartId, user, { onError: storeError }));
+    enterWith(user);
   });
 }
 
@@ -1573,12 +1742,58 @@ membersDialog.addEventListener('close', () => {
   membersUnsub = null;
 });
 
+// Access requests (admins only): shown at the top of Members, with a count
+// on the Members button so they get noticed.
+let accessRequests = [];
+let requestsSeen = null;
+
+function watchAccessRequests() {
+  session.watchRequests((list) => {
+    const fresh = requestsSeen ? list.filter((r) => !requestsSeen.has(r.email)) : [];
+    requestsSeen = new Set(list.map((r) => r.email));
+    accessRequests = list;
+    const btn = $('#manage-members');
+    btn.textContent = list.length ? `Members · ${list.length} waiting` : 'Members';
+    btn.classList.toggle('attention', list.length > 0);
+    if (fresh.length) toast(`${fresh[0].name || fresh[0].email} asked for access. Open Members to approve.`);
+    if (membersDialog.open) renderRequests();
+  }, (err) => console.error(err));
+}
+
+function renderRequests() {
+  const box = $('#requests-list');
+  box.hidden = accessRequests.length === 0;
+  box.innerHTML = accessRequests.length
+    ? `<h3>Waiting for approval</h3>${accessRequests.map((r) => `
+      <div class="person-row request-row" data-request="${escapeHtml(r.email)}">
+        <span class="member-email" title="${escapeHtml(r.email)}">${r.name ? `<strong>${escapeHtml(r.name)}</strong> · ` : ''}${escapeHtml(r.email)}</span>
+        <button class="btn primary" data-rapprove>Approve</button>
+        <button class="btn ghost" data-rdecline>Decline</button>
+      </div>`).join('')}`
+    : '';
+}
+
+$('#requests-list').addEventListener('click', (e) => {
+  const row = e.target.closest('[data-request]');
+  if (!row) return;
+  const req = accessRequests.find((r) => r.email === row.dataset.request);
+  if (!req) return;
+  if (e.target.closest('[data-rapprove]')) {
+    session.approveRequest(req)
+      .then(() => toast(`${req.name || req.email} can now open the chart.`))
+      .catch((err) => toast(err.message));
+  } else if (e.target.closest('[data-rdecline]')) {
+    if (confirm(`Decline the request from ${req.email}?`)) session.declineRequest(req.email).catch((err) => toast(err.message));
+  }
+});
+
 function renderMembers() {
+  renderRequests();
   const me = (account?.user.email || '').toLowerCase();
   $('#members-list').innerHTML = members.length
     ? members.map((m) => `
       <div class="person-row member-row" data-member="${escapeHtml(m.email)}">
-        <span class="member-email" title="${escapeHtml(m.email)}">${escapeHtml(m.email)}${m.email === me ? ' <span class="muted">(you)</span>' : ''}</span>
+        <span class="member-email" title="${escapeHtml(m.email)}">${m.name ? `<strong>${escapeHtml(m.name)}</strong> · ` : ''}${escapeHtml(m.email)}${m.email === me ? ' <span class="muted">(you)</span>' : ''}</span>
         <select data-mrole aria-label="Role for ${escapeHtml(m.email)}">
           <option value="member"${m.role !== 'admin' ? ' selected' : ''}>Member</option>
           <option value="admin"${m.role === 'admin' ? ' selected' : ''}>Admin</option>

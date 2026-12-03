@@ -8,6 +8,7 @@ A Gantt chart your team can edit together. It is a static site with no build ste
 - **Phase 2 (done):** timeline beside the table with Day/Week/Month zoom, a Today button, weekend shading, a today line, task bars with progress, brackets for summary tasks, diamonds for milestones (filled when done), a red outline on blocked tasks, and a resizable divider. Click a bar to select its task, double-click to edit it.
 - **Phase 3 (done):** drag bars to move them, drag their ends to change dates, and drag a summary task to move everything inside it. Milestones can be dragged too. Finish-to-start dependencies can be added by dragging from the dot at the end of a bar onto another task, or from the details panel. Arrows turn red and dashed when a task starts before something it depends on is finished. "Move it later" fixes that and also moves the tasks waiting on it, but never moves milestones on its own. Loops and parent/subtask dependencies are blocked, and clicking an arrow removes it.
 - **Phase 4 (done):** shared editing through Firebase. Google sign-in, an allowlist of members (admins manage it from the **Members** button), live updates between everyone who has the chart open, a "Saving… / All changes saved / Offline" indicator, and offline editing that syncs later. With no Firebase settings in `js/config.js`, the app runs in local mode as before.
+- **Accounts:** people can create their own account (Google, or email and password with a confirmation email) and ask for access. Admins approve or decline requests under **Members**. There's also a password reset.
 - Phase 5: polish (undo, CSV/PNG export).
 
 ## Run it locally
@@ -25,7 +26,7 @@ Then open <http://localhost:8123>.
 1. Do the Firebase setup in [FIREBASE_SETUP.md](FIREBASE_SETUP.md), including pasting your settings into `js/config.js`.
 2. Put this folder in a GitHub repository and turn on **Settings → Pages → Deploy from a branch** (branch `main`, folder `/ (root)`). The site appears at `https://<user or org>.github.io/<repo>/` after a minute or two.
 3. Make sure that domain is listed under Firebase **Authentication → Settings → Authorized domains**.
-4. Add your teammates under **Members**, then send them the link.
+4. Send your teammates the link. They create an account and ask for access, and you approve them under **Members**. You can also add their email addresses there yourself.
 
 For a second, separate chart, add `?chart=some-name` to the link. Each name is its own chart, and the same members can open all of them.
 
