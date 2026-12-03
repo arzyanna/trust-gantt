@@ -124,13 +124,18 @@ function renderNow() {
   // Forget collapsed ids for tasks that no longer exist.
   for (const id of ui.collapsed) if (!tree.byId.has(id)) ui.collapsed.delete(id);
   if (ui.selectedId && !tree.byId.has(ui.selectedId)) ui.selectedId = null;
-  if (ui.filter && ui.filter !== '__none' && !state.people.has(ui.filter)) ui.filter = '';
+  if (ui.filter && ui.filter !== '__none' && !filterGroup() && !state.people.has(ui.filter)) ui.filter = '';
+  if (filterGroup() && !groupNames().includes(filterGroup())) ui.filter = '';
 
   filterInfo = null;
   if (ui.filter) {
+    const group = filterGroup();
+    const inGroup = group && new Set([...state.people.values()].filter((p) => personGroup(p) === group).map((p) => p.id));
     const pred = ui.filter === '__none'
       ? (t, n) => !n.children.length && t.assignees.length === 0
-      : (t) => t.assignees.includes(ui.filter);
+      : group
+        ? (t) => t.assignees.some((a) => inGroup.has(a))
+        : (t) => t.assignees.includes(ui.filter);
     filterInfo = filterTasks(tree.byId, pred);
   }
   visibleRows = flatten(tree.roots, ui.collapsed, filterInfo?.include);
@@ -452,7 +457,7 @@ function addTask({ type = 'task', parentId = null, index = null, start = null })
 
   if (parent) ui.collapsed.delete(parent.task.id);
   // Keep the new task visible when a person filter is on.
-  if (ui.filter && ui.filter !== '__none') task.assignees = [...new Set([...task.assignees, ui.filter])];
+  if (ui.filter && ui.filter !== '__none' && !filterGroup()) task.assignees = [...new Set([...task.assignees, ui.filter])];
   ui.selectedId = task.id;
   saveUI();
   focusTitle(task.id);
@@ -911,9 +916,9 @@ function renderPopover() {
     closePopover();
     return;
   }
-  const people = [...state.people.values()];
+  const people = peopleByGroup();
   const list = people.length
-    ? people.map((p) => `<label class="pop-item"><input type="checkbox" data-pperson="${escapeHtml(p.id)}"${task.assignees.includes(p.id) ? ' checked' : ''}>${avatarHTML(p)}<span>${escapeHtml(p.name)}</span></label>`).join('')
+    ? people.map((p, i) => `${groupHeading(people, i, 'pop-group')}<label class="pop-item"><input type="checkbox" data-pperson="${escapeHtml(p.id)}"${task.assignees.includes(p.id) ? ' checked' : ''}>${avatarHTML(p)}<span>${escapeHtml(p.name)}</span></label>`).join('')
     : '<div class="pop-empty">No people yet.</div>';
   pop.innerHTML = `${list}<div class="pop-foot"><button class="link-btn" data-pact="people">Manage people…</button></div>`;
 }
@@ -970,7 +975,7 @@ function detailsHTML(node) {
   const isMs = t.type === 'milestone';
   const kind = node.isSummary ? 'summary' : isMs ? 'milestone' : 'task';
   const kindLabel = node.isSummary ? 'Summary task' : isMs ? 'Milestone' : 'Task';
-  const people = [...state.people.values()];
+  const people = peopleByGroup();
 
   let dates;
   if (node.isSummary) {
@@ -1172,6 +1177,43 @@ els.details.addEventListener('click', (e) => {
   }
 });
 
+// ---- Groups -----------------------------------------------------------------
+// Each person can have one group (a free-text tag such as "Design"). Lists of
+// people are sorted by group, then name; people without a group come last.
+
+function personGroup(p) {
+  return (p.group || '').trim();
+}
+
+function groupNames() {
+  const names = new Set([...state.people.values()].map(personGroup).filter(Boolean));
+  return [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+}
+
+function peopleByGroup() {
+  const people = [...state.people.values()];
+  if (!people.some(personGroup)) return people;
+  return people.sort((a, b) => {
+    const ga = personGroup(a);
+    const gb = personGroup(b);
+    if (!ga !== !gb) return ga ? -1 : 1;
+    return ga.localeCompare(gb, undefined, { sensitivity: 'base' }) || a.name.localeCompare(b.name);
+  });
+}
+
+/** A small heading before the first person of each group, when there are groups. */
+function groupHeading(people, i, cls) {
+  if (!people.some(personGroup)) return '';
+  const g = personGroup(people[i]);
+  if (i > 0 && personGroup(people[i - 1]) === g) return '';
+  return `<div class="${cls}">${escapeHtml(g || 'No group')}</div>`;
+}
+
+/** "group:Design" when the person filter is set to a whole group. */
+function filterGroup() {
+  return ui.filter?.startsWith('group:') ? ui.filter.slice(6) : null;
+}
+
 // ---- People -----------------------------------------------------------------
 
 function openPeople() {
@@ -1181,9 +1223,10 @@ function openPeople() {
 }
 
 function renderPeopleList() {
+  $('#group-options').innerHTML = groupNames().map((g) => `<option value="${escapeHtml(g)}">`).join('');
   const counts = new Map();
   for (const t of state.tasks.values()) for (const a of t.assignees) counts.set(a, (counts.get(a) || 0) + 1);
-  const people = [...state.people.values()];
+  const people = peopleByGroup();
   const focused = document.activeElement;
   const focusedId = els.peopleList.contains(focused) ? focused.closest('[data-person]')?.dataset.person : null;
   if (focusedId) return; // don't rebuild under someone typing; it refreshes on the next change
@@ -1192,7 +1235,8 @@ function renderPeopleList() {
       <div class="person-row" data-person="${escapeHtml(p.id)}">
         <input type="color" value="${escapeHtml(p.color)}" data-pfield="color" aria-label="Colour for ${escapeHtml(p.name)}">
         <input type="text" value="${escapeHtml(p.name)}" data-pfield="name" aria-label="Name">
-        ${personTag(p)}
+        <input type="text" class="group-input" value="${escapeHtml(p.group || '')}" data-pfield="group" list="group-options" placeholder="Group" aria-label="Group for ${escapeHtml(p.name)}">
+        ${personTag(p) && `<span class="person-link">${personTag(p)}</span>`}
         <span class="count">${counts.get(p.id) || 0} task${counts.get(p.id) === 1 ? '' : 's'}</span>
         <button class="icon-btn danger" data-pdelete title="Remove ${escapeHtml(p.name)}">${ICON.trash}</button>
       </div>`).join('')
@@ -1204,7 +1248,11 @@ els.peopleList.addEventListener('change', (e) => {
   const person = row && state.people.get(row.dataset.person);
   if (!person) return;
   const field = e.target.dataset.pfield;
-  const value = field === 'name' ? e.target.value.trim() : e.target.value;
+  let value = field === 'name' || field === 'group' ? e.target.value.trim().slice(0, 40) : e.target.value;
+  if (field === 'group' && value) {
+    // "design" joins an existing "Design" group instead of starting another.
+    value = groupNames().find((g) => g.toLowerCase() === value.toLowerCase() && personGroup(person) !== g) || value;
+  }
   if (field === 'name' && !value) {
     e.target.value = person.name;
     return;
@@ -1214,7 +1262,7 @@ els.peopleList.addEventListener('change', (e) => {
 });
 
 els.peopleList.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.dataset.pfield === 'name') {
+  if (e.key === 'Enter' && (e.target.dataset.pfield === 'name' || e.target.dataset.pfield === 'group')) {
     e.preventDefault();
     e.target.blur();
   }
@@ -1347,9 +1395,16 @@ function claimFromList(person) {
 
 function renderFilterOptions() {
   const sel = els.filter;
-  const people = [...state.people.values()];
+  const people = peopleByGroup();
+  const groups = groupNames();
+  const opt = (p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`;
+  const personOpts = groups.length
+    ? [...groups.map((g) => `<optgroup label="${escapeHtml(g)}">${people.filter((p) => personGroup(p) === g).map(opt).join('')}</optgroup>`),
+      ...(people.some((p) => !personGroup(p)) ? [`<optgroup label="No group">${people.filter((p) => !personGroup(p)).map(opt).join('')}</optgroup>`] : [])]
+    : people.map(opt);
   const html = ['<option value="">Everyone</option>',
-    ...people.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`),
+    ...(groups.length ? [`<optgroup label="Whole group">${groups.map((g) => `<option value="group:${escapeHtml(g)}">${escapeHtml(g)} (everyone)</option>`).join('')}</optgroup>`] : []),
+    ...personOpts,
     '<option value="__none">Unassigned</option>'].join('');
   if (sel.dataset.html !== html) {
     sel.innerHTML = html;

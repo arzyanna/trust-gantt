@@ -525,3 +525,14 @@ body.tl-linking, body.tl-linking * { cursor: crosshair !important; user-select: 
 }
 .claim-option:hover { border-color: var(--accent); background: #f5f8ff; }
 .claim-new { margin-top: 6px; }
+
+/* ---- Groups ------------------------------------------------------------- */
+
+#people-dialog { width: min(560px, 94vw); }
+.person-row input.group-input { flex: 0 0 110px; width: 110px; }
+.pop-group {
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--faint); padding: 8px 8px 2px;
+}
+.pop-group:first-child { padding-top: 2px; }
+.person-link { flex: 0 0 104px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }

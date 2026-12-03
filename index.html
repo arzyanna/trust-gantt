@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Team Gantt</title>
-  <link rel="stylesheet" href="css/app.css?v=fdeb8f7fa8">
+  <link rel="stylesheet" href="css/app.css?v=01437138f1">
   <!-- importmap:start -->
   <script type="importmap">
   {
     "imports": {
-      "./js/app.js": "./js/app.js?v=7033e44ebe",
+      "./js/app.js": "./js/app.js?v=194c1954e6",
       "./js/config.js": "./js/config.js?v=c09c3fca98",
       "./js/firebase-store.js": "./js/firebase-store.js?v=244c92b0d1",
       "./js/model.js": "./js/model.js?v=f54fae3ead",
@@ -21,7 +21,7 @@
   }
   </script>
   <!-- importmap:end -->
-  <script type="module" src="js/app.js?v=7033e44ebe"></script>
+  <script type="module" src="js/app.js?v=194c1954e6"></script>
 </head>
 <body>
   <header class="topbar">
@@ -119,6 +119,7 @@
     </form>
     <p class="muted">People you can assign to tasks. Everyone with access to the chart can edit this list. People who sign in are added automatically; if you were already on the list under another entry, click <strong>This is me</strong> next to it.</p>
     <div id="people-list" class="people-list"></div>
+    <datalist id="group-options"></datalist>
     <form id="add-person" class="add-person">
       <input id="new-person-name" placeholder="Name" aria-label="New person's name" autocomplete="off">
       <button class="btn primary">Add person</button>
