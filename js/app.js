@@ -146,6 +146,7 @@ function renderNow() {
     const rowH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--row-total')) || 37;
     timeline.render({
       tree, rows: visibleRows, people: state.people, selectedId: ui.selectedId, filterInfo, zoom: ui.zoom, rowH,
+      colorOf: taskColor,
     });
   }
   document.querySelectorAll('[data-zoom]').forEach((b) => b.classList.toggle('on', b.dataset.zoom === ui.zoom));
@@ -245,7 +246,8 @@ function rowCells(node) {
     : '<span class="toggle-spacer"></span>';
   const kind = node.isSummary ? 'summary' : isMs ? 'milestone' : 'task';
   const kindLabel = node.isSummary ? 'Summary task' : isMs ? 'Milestone' : 'Task';
-  const color = t.color ? ` style="--c:${escapeHtml(t.color)}"` : '';
+  const c = taskColor(node);
+  const color = c ? ` style="--c:${escapeHtml(c)}"` : '';
   const title = `<div class="title-wrap" style="--depth:${node.depth}">${toggle}`
     + `<span class="type-icon ${kind}"${color} data-act="details" title="${kindLabel}: open details"></span>`
     + `<input class="cell-input title-input" data-field="title" value="${escapeHtml(t.title)}" placeholder="Untitled" aria-label="Title">`
@@ -286,6 +288,31 @@ function rowCells(node) {
   ].join('');
 
   return [handle, title, assignees, start, end, days, progress, status, actions];
+}
+
+/**
+ * A task's colour: the one picked in its details if there is one, otherwise
+ * the colour most of its assigned people have (on a tie, whoever is listed
+ * first). Summary tasks keep their own dark style unless a colour is picked.
+ */
+function taskColor(node) {
+  const t = node.task;
+  if (t.color || node.isSummary) return t.color || '';
+  const counts = new Map();
+  let best = '';
+  let bestN = 0;
+  for (const id of t.assignees) {
+    const p = state.people.get(id);
+    if (!p) continue;
+    const c = personColor(p);
+    const n = (counts.get(c) || 0) + 1;
+    counts.set(c, n);
+    if (n > bestN) {
+      best = c;
+      bestN = n;
+    }
+  }
+  return best;
 }
 
 function avatarHTML(p) {
@@ -1004,7 +1031,7 @@ function detailsHTML(node) {
 
   const swatches = ['', ...PERSON_COLORS].map((c) => c
     ? `<button class="swatch" style="--c:${c}" data-dcolor="${c}" title="${c}"></button>`
-    : '<button class="swatch none" data-dcolor="" title="Default colour"></button>').join('');
+    : '<button class="swatch none" data-dcolor="" title="Automatic: the colour most of the assigned people have"></button>').join('');
 
   return `
     <div class="details-head">
@@ -1066,7 +1093,8 @@ function syncDetails(node) {
   const pbar = panel.querySelector('[data-sync="pbar"]');
   if (pbar) pbar.style.width = `${node.progress}%`;
   const icon = panel.querySelector('[data-sync="icon"]');
-  if (icon) icon.style.cssText = t.color ? `--c:${t.color}` : '';
+  const c = taskColor(node);
+  if (icon) icon.style.cssText = c ? `--c:${c}` : '';
 
   const crumbs = [];
   for (let p = node.parent; p; p = p.parent) crumbs.unshift(escapeHtml(p.task.title || 'Untitled'));

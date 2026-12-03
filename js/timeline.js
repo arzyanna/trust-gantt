@@ -107,7 +107,8 @@ export class Timeline {
       this.pendingRender = args;
       return;
     }
-    const { tree, rows, people, selectedId, filterInfo, zoom, rowH } = args;
+    const { tree, rows, people, selectedId, filterInfo, zoom, rowH, colorOf } = args;
+    this.colorOf = colorOf || ((node) => node.task.color);
     this.rows = rows;
     this.rowIndex = new Map(rows.map((n, i) => [n.task.id, i]));
     this.rowH = rowH;
@@ -243,7 +244,8 @@ export class Timeline {
     const t = node.task;
     const r = this.range;
     const names = t.assignees.map((id) => people.get(id)?.name).filter(Boolean);
-    const color = t.color ? `--c:${escapeHtml(t.color)};` : '';
+    const c = this.colorOf(node);
+    const color = c ? `--c:${escapeHtml(c)};` : '';
     const title = escapeHtml(t.title || 'Untitled');
     const who = names.length ? `<span class="who"> · ${escapeHtml(names.join(', '))}</span>` : '';
     const status = STATUSES.find((s) => s.id === node.status)?.label ?? '';
