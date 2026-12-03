@@ -1,0 +1,7 @@
+# Local tooling
+.claude/
+*-debug.log
+*.log
+
+# Personal scratch files
+Import the functions you need from.txt

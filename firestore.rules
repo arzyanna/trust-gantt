@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Signed in with a verified email address
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true;
+    }
+
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    // Has a document in the members collection
+    function isMember() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/members/$(myEmail()));
+    }
+
+    // Member whose role is "admin"
+    function isAdmin() {
+      return isMember()
+        && get(/databases/$(database)/documents/members/$(myEmail())).data.role == 'admin';
+    }
+
+    // Member list: members can see it; only admins can add or remove people
+    match /members/{memberEmail} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+
+    // Charts and everything inside them (tasks, people, etc.)
+    match /charts/{chartId} {
+      allow read, write: if isMember();
+      match /{document=**} {
+        allow read, write: if isMember();
+      }
+    }
+
+    // Everything else is denied by default
+  }
+}

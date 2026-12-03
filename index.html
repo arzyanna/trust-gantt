@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Team Gantt</title>
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <input id="project-title" class="project-title" aria-label="Project title" spellcheck="false">
+    <div class="toolbar">
+      <button id="add-task" class="btn primary" title="Add a task (after the selected task, if one is selected)">+ Task</button>
+      <button id="add-milestone" class="btn" title="Add a milestone (after the selected task, if one is selected)">◆ Milestone</button>
+      <span class="sep"></span>
+      <button id="expand-all" class="btn ghost">Expand all</button>
+      <button id="collapse-all" class="btn ghost">Collapse all</button>
+      <span class="sep"></span>
+      <label class="filter">Show
+        <select id="person-filter" aria-label="Filter by person"></select>
+      </label>
+      <button id="manage-people" class="btn">People</button>
+      <span class="sep"></span>
+      <div class="seg zoom" role="group" aria-label="Timeline zoom">
+        <button data-zoom="day">Day</button><button data-zoom="week">Week</button><button data-zoom="month">Month</button>
+      </div>
+      <button id="go-today" class="btn ghost" title="Scroll the timeline to today">Today</button>
+      <span class="sep"></span>
+      <button id="export-json" class="btn ghost" title="Download a backup of the whole chart">Export</button>
+      <button id="import-json" class="btn ghost" title="Replace the chart with a backup file">Import</button>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+    </div>
+    <div class="account-area">
+      <span id="sync-status" class="sync-status" role="status"></span>
+      <span id="local-badge" class="local-badge" hidden
+        title="Firebase isn't set up yet, so changes are saved in this browser only. See FIREBASE_SETUP.md.">Saved in this browser only</span>
+      <div id="account" class="account" hidden>
+        <span id="account-avatar" class="avatar"></span>
+        <span class="account-text"><span id="account-name"></span><small id="account-role"></small></span>
+        <button id="manage-members" class="btn ghost" hidden>Members</button>
+        <button id="sign-out" class="btn ghost">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+   <div id="chart" class="chart">
+    <section class="grid-pane" aria-label="Tasks">
+      <div class="grid-scroll">
+        <div class="grid-header" role="row">
+          <div class="cell"></div>
+          <div class="cell">Task</div>
+          <div class="cell">Assigned</div>
+          <div class="cell">Start</div>
+          <div class="cell">End</div>
+          <div class="cell num">Days</div>
+          <div class="cell">Progress</div>
+          <div class="cell">Status</div>
+          <div class="cell"></div>
+        </div>
+        <div id="rows" class="grid-body" role="treegrid" aria-label="Task list"></div>
+        <div id="empty" class="empty" hidden>
+          <h2>No tasks yet</h2>
+          <p>Add your first task, or load an example project to see how it works.</p>
+          <div class="empty-actions">
+            <button class="btn primary" data-empty="task">+ Add a task</button>
+            <button class="btn" data-empty="sample">Load example project</button>
+          </div>
+        </div>
+        <div id="filtered-empty" class="empty" hidden>
+          <p>No tasks match this filter.</p>
+        </div>
+      </div>
+    </section>
+
+    <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Resize task table" tabindex="0"></div>
+
+    <section class="timeline-pane" aria-label="Timeline">
+      <div id="tl-scroll" class="tl-scroll">
+        <div id="tl-header" class="tl-header"></div>
+        <div id="tl-body" class="tl-body"></div>
+      </div>
+    </section>
+   </div>
+
+    <aside id="details" class="details" hidden aria-label="Task details"></aside>
+  </main>
+
+  <footer class="hints">
+    <span><kbd>Enter</kbd> new task below</span>
+    <span><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> nest / un-nest</span>
+    <span><kbd>Alt</kbd>+<kbd>↑</kbd><kbd>↓</kbd> move</span>
+    <span><kbd>↑</kbd><kbd>↓</kbd> previous / next row</span>
+    <span>Drag <span class="grip-sample">⠿</span> to move or nest</span>
+    <span>Click a bar to select · double-click to edit</span>
+  </footer>
+
+  <dialog id="people-dialog" class="dialog">
+    <form method="dialog" class="dialog-head">
+      <h2>People</h2>
+      <button class="icon-btn" aria-label="Close">✕</button>
+    </form>
+    <p class="muted">People you can assign to tasks. Everyone with access to the chart can edit this list.</p>
+    <div id="people-list" class="people-list"></div>
+    <form id="add-person" class="add-person">
+      <input id="new-person-name" placeholder="Name" aria-label="New person's name" autocomplete="off">
+      <button class="btn primary">Add person</button>
+    </form>
+  </dialog>
+
+  <dialog id="members-dialog" class="dialog">
+    <form method="dialog" class="dialog-head">
+      <h2>Members</h2>
+      <button class="icon-btn" aria-label="Close">✕</button>
+    </form>
+    <p class="muted">Who can sign in and edit this chart. People sign in with Google, using the exact email address listed here. Admins can also manage this list.</p>
+    <div id="members-list" class="people-list"></div>
+    <form id="add-member" class="add-person">
+      <input id="new-member-email" type="email" placeholder="name@example.edu" aria-label="Email address to add" autocomplete="off">
+      <select id="new-member-role" aria-label="Role"><option value="member">Member</option><option value="admin">Admin</option></select>
+      <button class="btn primary">Add</button>
+    </form>
+  </dialog>
+
+  <div id="gate" class="gate" hidden>
+    <div class="gate-card">
+      <h1>Team Gantt</h1>
+      <div id="gate-body"></div>
+    </div>
+  </div>
+
+  <div id="popover" class="popover" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
