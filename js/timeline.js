@@ -81,8 +81,8 @@ export class Timeline {
     let min = null;
     let max = null;
     for (const n of tree.roots) {
-      min = min ? minISO(min, n.start) : n.start;
-      max = max ? maxISO(max, n.end) : n.end;
+      min = min ? minISO(min, n.spanStart) : n.spanStart;
+      max = max ? maxISO(max, n.spanEnd) : n.spanEnd;
     }
     const first = min ? minISO(min, today) : today;
     const last = max ? maxISO(max, today) : today;
@@ -267,8 +267,10 @@ export class Timeline {
     const handles = !node.isSummary && width >= 14
       ? '<span class="tl-h start" data-drag="start"></span><span class="tl-h end" data-drag="end"></span>'
       : '';
-    const moveTip = node.isSummary ? '\nDrag to move it with all its subtasks' : '';
-    return `<div class="tl-bar ${kind} s-${node.status}" data-drag="move" style="${color}left:${left}px;width:${width}px" title="${escapeHtml(tip + moveTip)}"><i style="width:${node.progress}%"></i>${handles}</div>`
+    let moveTip = node.isSummary ? '\nDrag to move it with all its subtasks' : '';
+    if (node.fixed) moveTip = `\nDates set by hand${node.outside ? '. Some subtasks fall outside them!' : ''}${moveTip}`;
+    const extra = node.fixed ? ` fixed${node.outside ? ' outside' : ''}` : '';
+    return `<div class="tl-bar ${kind}${extra} s-${node.status}" data-drag="move" style="${color}left:${left}px;width:${width}px" title="${escapeHtml(tip + moveTip)}"><i style="width:${node.progress}%"></i>${handles}</div>`
       + `<span class="tl-link-dot" data-link style="left:${left + width + 3}px" title="Drag to a task that can only start after this one"></span>`
       + `<span class="tl-label${node.isSummary ? ' strong' : ''}" style="left:${left + width + 16}px">${title}${who}</span>`;
   }

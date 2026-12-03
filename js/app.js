@@ -259,9 +259,16 @@ function rowCells(node) {
   let end;
   let days;
   if (node.isSummary) {
-    start = `<span class="calc" title="Calculated from subtasks">${fmtDate(node.start, true)}</span>`;
-    end = `<span class="calc" title="Calculated from subtasks">${fmtDate(node.end, true)}</span>`;
-    days = `<span class="calc right">${spanDays(node.start, node.end)}</span>`;
+    const tip = !node.fixed
+      ? 'Calculated from its subtasks. Type a date to set it yourself.'
+      : node.outside
+        ? 'Set by hand, and some subtasks fall outside these dates.'
+        : "Set by hand. To go back to the subtasks' dates, open the details.";
+    const cls = `cell-input${node.fixed ? '' : ' auto'}${node.outside ? ' outside' : ''}`;
+    const attrs = `class="${cls}" title="${escapeHtml(tip)}"`;
+    start = `<input type="date" ${attrs} data-field="start" value="${node.start}" aria-label="Start date" required>`;
+    end = `<input type="date" ${attrs} data-field="end" value="${node.end}" min="${node.start}" aria-label="End date" required>`;
+    days = `<input type="number" ${attrs} data-field="days" value="${spanDays(node.start, node.end)}" min="1" step="1" aria-label="Length in days">`;
   } else if (isMs) {
     start = `<input type="date" class="cell-input" data-field="start" value="${t.start}" aria-label="Milestone date" required>`;
     end = '<span class="badge">Milestone</span>';
@@ -437,9 +444,22 @@ function patchFor(task, field, raw) {
 function commitField(id, field, raw) {
   const task = state.tasks.get(id);
   if (!task) return;
-  const patch = patchFor(task, field, raw);
+  const node = tree.byId.get(id);
+  const patch = node?.isSummary && ['start', 'end', 'days'].includes(field)
+    ? summaryDatesPatch(node, field, raw)
+    : patchFor(task, field, raw);
   if (patch) store.patchTasks([{ id, patch }]);
   else render(); // put the stored value back into the input
+}
+
+/** Typing a date on a summary task fixes its dates (the subtasks don't move). */
+function summaryDatesPatch(node, field, raw) {
+  const p = patchFor({ ...node.task, type: 'task', start: node.start, end: node.end }, field, raw);
+  if (!p) return null;
+  const start = p.start ?? node.start;
+  const end = p.end ?? node.end;
+  if (node.fixed && start === node.start && end === node.end) return null;
+  return { start, end, fixedDates: true };
 }
 
 function toggleAssignee(id, personId) {
@@ -612,10 +632,16 @@ function leafNodes(node) {
 
 /** Patches that shift a task (or everything inside a summary task) by some days. */
 function shiftPatches(node, delta) {
-  return leafNodes(node).map((n) => ({
-    id: n.task.id,
-    patch: { start: addDays(n.task.start, delta), end: addDays(n.task.end, delta) },
-  }));
+  const out = [];
+  const walk = (n) => {
+    // Summary tasks with dates set by hand move along with their subtasks.
+    if (!n.isSummary || n.fixed) {
+      out.push({ id: n.task.id, patch: { start: addDays(n.start, delta), end: addDays(n.end, delta) } });
+    }
+    n.children.forEach(walk);
+  };
+  walk(node);
+  return out;
 }
 
 /** Called after a bar is dragged on the timeline. */
@@ -1006,7 +1032,12 @@ function detailsHTML(node) {
 
   let dates;
   if (node.isSummary) {
-    dates = `<div class="field"><span>Dates</span><div class="calc" data-sync="dates" style="padding:0"></div><small>Calculated from its subtasks.</small></div>`;
+    dates = `<div class="field-row">
+      <label>Start<input type="date" data-dfield="start" required></label>
+      <label>End<input type="date" data-dfield="end" required></label>
+      <label>Days<input type="number" data-dfield="days" min="1" step="1"></label>
+    </div>
+    <small class="dates-note" data-sync="datesnote"></small>`;
   } else if (isMs) {
     dates = '<label class="field"><span>Date</span><input type="date" data-dfield="start" required></label>';
   } else {
@@ -1074,11 +1105,15 @@ function syncDetails(node) {
     if (el && document.activeElement !== el && el.value !== String(value)) el.value = value;
   };
   set('[data-dfield="title"]', t.title);
-  set('[data-dfield="start"]', t.start);
-  set('[data-dfield="end"]', t.end);
+  set('[data-dfield="start"]', node.start);
+  set('[data-dfield="end"]', node.end);
   const endEl = panel.querySelector('[data-dfield="end"]');
-  if (endEl) endEl.min = t.start;
-  set('[data-dfield="days"]', spanDays(t.start, t.end));
+  if (endEl) endEl.min = node.start;
+  set('[data-dfield="days"]', spanDays(node.start, node.end));
+  panel.querySelectorAll('.field-row input[type="date"], .field-row input[type="number"]').forEach((el) => {
+    el.classList.toggle('auto', node.isSummary && !node.fixed);
+    el.classList.toggle('outside', node.outside);
+  });
   set('[data-dfield="status"]', t.status);
   set('[data-dfield="progress"]', t.progress);
   set('[data-dfield="notes"]', t.notes);
@@ -1088,6 +1123,11 @@ function syncDetails(node) {
     if (el && el.innerHTML !== html) el.innerHTML = html;
   };
   text('[data-sync="dates"]', `${fmtDate(node.start, true)} → ${fmtDate(node.end, true)} · ${spanDays(node.start, node.end)} days`);
+  text('[data-sync="datesnote"]', !node.isSummary ? ''
+    : !node.fixed
+      ? "Calculated from its subtasks. Change a date to set them yourself; the subtasks won't move."
+      : `${node.outside ? `<strong class="warn">Some subtasks fall outside these dates</strong> (everything inside runs ${fmtDate(node.spanStart, true)} – ${fmtDate(node.spanEnd, true)}). ` : 'Set by hand. '}`
+        + `<button class="link-btn" data-dact="auto-dates">Use the subtasks' dates instead</button>`);
   text('[data-sync="status"]', statusPill(node.status, true));
   text('[data-sync="pct"]', `${node.progress}%`);
   const pbar = panel.querySelector('[data-sync="pbar"]');
@@ -1196,6 +1236,7 @@ els.details.addEventListener('click', (e) => {
     case 'fix-deps': fixDependencyDates(id); break;
     case 'close': closeDetails(); break;
     case 'type-task': commitField(id, 'type', 'task'); break;
+    case 'auto-dates': store.patchTasks([{ id, patch: { fixedDates: false } }]); break;
     case 'type-milestone': commitField(id, 'type', 'milestone'); break;
     case 'people': openPeople(); break;
     case 'add-sub': addChild(id, 'task'); break;

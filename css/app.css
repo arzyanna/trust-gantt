@@ -536,3 +536,13 @@ body.tl-linking, body.tl-linking * { cursor: crosshair !important; user-select: 
 }
 .pop-group:first-child { padding-top: 2px; }
 .person-link { flex: 0 0 104px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+
+/* ---- Summary tasks with dates set by hand -------------------------------- */
+
+.cell-input.auto, .field-row input.auto { color: var(--muted); font-style: italic; }
+.cell-input.outside, .field-row input.outside { color: #b42318; }
+.dates-note { display: block; color: var(--muted); font-size: 12px; margin: 4px 0 10px; line-height: 1.45; }
+.dates-note .warn { color: #b42318; }
+.dates-note .link-btn { font-size: 12px; }
+.tl-bar.summary.outside { background: #d92d20; }
+.tl-bar.summary.outside::before, .tl-bar.summary.outside::after { border-top-color: #d92d20; }
