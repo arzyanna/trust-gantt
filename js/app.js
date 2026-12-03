@@ -304,18 +304,35 @@ function rowCells(node) {
  */
 function taskColor(node) {
   const t = node.task;
-  if (t.color || node.isSummary) return t.color || '';
+  const picked = pickedColor(t);
+  if (picked || node.isSummary) return picked;
+  const g = mainGroup(t);
+  return g ? groupColor(g) : '';
+}
+
+/**
+ * The colour picked in a task's details: a colour, or "group:Name" to follow
+ * that group's colour (if the group still exists).
+ */
+function pickedColor(t) {
+  if (!t.color) return '';
+  if (!t.color.startsWith('group:')) return t.color;
+  const g = t.color.slice(6);
+  return [...state.people.values()].some((p) => personGroup(p) === g) ? groupColor(g) : '';
+}
+
+/** The group most of a task's assigned people are in (first listed wins a tie). */
+function mainGroup(t) {
   const counts = new Map();
   let best = '';
   let bestN = 0;
   for (const id of t.assignees) {
-    const p = state.people.get(id);
-    if (!p) continue;
-    const c = personColor(p);
-    const n = (counts.get(c) || 0) + 1;
-    counts.set(c, n);
+    const g = personGroup(state.people.get(id) || {});
+    if (!g) continue;
+    const n = (counts.get(g) || 0) + 1;
+    counts.set(g, n);
     if (n > bestN) {
-      best = c;
+      best = g;
       bestN = n;
     }
   }
@@ -1013,7 +1030,7 @@ function renderDetails() {
     return;
   }
   const t = node.task;
-  const peopleSig = [...state.people.values()].map((p) => `${p.id}:${p.name}:${personColor(p)}`).join(',');
+  const peopleSig = [...state.people.values()].map((p) => `${p.id}:${p.name}:${personGroup(p)}:${personColor(p)}`).join(',');
   const key = [t.id, t.type, node.isSummary, peopleSig].join('|');
   if (panel.dataset.key !== key) {
     panel.innerHTML = detailsHTML(node);
@@ -1062,7 +1079,11 @@ function detailsHTML(node) {
 
   const swatches = ['', ...PERSON_COLORS].map((c) => c
     ? `<button class="swatch" style="--c:${c}" data-dcolor="${c}" title="${c}"></button>`
-    : '<button class="swatch none" data-dcolor="" title="Automatic: the colour most of the assigned people have"></button>').join('');
+    : `<button class="swatch none" data-dcolor="" title="${node.isSummary ? 'Default' : "Automatic: the colour of the group most of the assigned people are in"}"></button>`).join('');
+  const groups = groupNames();
+  const groupSwatches = groups.length
+    ? `<div class="swatches group-swatches">${groups.map((g) => `<button class="swatch-group" data-dcolor="group:${escapeHtml(g)}" title="Use the ${escapeHtml(g)} group's colour (follows it if it changes)"><span class="swatch" style="--c:${escapeHtml(groupColor(g))}"></span>${escapeHtml(g)}</button>`).join('')}</div>`
+    : '';
 
   return `
     <div class="details-head">
@@ -1088,7 +1109,7 @@ function detailsHTML(node) {
       <small>Finish-to-start: this can only start once these are finished. You can also drag from the dot at the end of a bar on the timeline.</small>
     </div>
     <div class="field"><span>Needed by</span><div data-sync="succs"></div></div>
-    <div class="field"><span>Colour</span><div class="swatches">${swatches}</div></div>
+    <div class="field"><span>Colour</span><div class="swatches">${swatches}</div>${groupSwatches}</div>
     <label class="field"><span>Notes</span><textarea data-dfield="notes" placeholder="Details, links, decisions…"></textarea></label>
     <div class="details-meta" data-sync="meta"></div>
     <div class="details-actions">
@@ -1156,7 +1177,8 @@ function depItemHTML(other, bad, act) {
   const when = act === 'unlink-pred'
     ? (isMs ? fmtDate(o.start) : `ends ${fmtDate(other.end)}`)
     : (isMs ? fmtDate(o.start) : `starts ${fmtDate(other.start)}`);
-  const color = o.color ? ` style="--c:${escapeHtml(o.color)}"` : '';
+  const c = taskColor(other);
+  const color = c ? ` style="--c:${escapeHtml(c)}"` : '';
   return `<li class="dep-item${bad ? ' bad' : ''}"><span class="type-icon ${kindOf(other)}"${color}></span>`
     + `<span class="dep-title" data-dact="goto" data-dep="${escapeHtml(o.id)}" title="Go to this task">${escapeHtml(o.title || 'Untitled')}</span>`
     + `<span class="dep-date">${when}</span>`

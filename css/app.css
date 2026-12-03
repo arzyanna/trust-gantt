@@ -208,6 +208,7 @@ kbd {
 .details {
   width: 360px; flex: none; border-left: 1px solid var(--line); background: var(--panel);
   overflow-y: auto; overflow-x: hidden; padding: 14px 16px 24px;
+  position: relative; z-index: 4; /* above table content that overflows in narrow windows */
 }
 .details-head { display: flex; align-items: center; justify-content: space-between; }
 .details-kind { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); display: flex; align-items: center; gap: 6px; }
@@ -557,3 +558,14 @@ body.tl-linking, body.tl-linking * { cursor: crosshair !important; user-select: 
   box-sizing: border-box;
 }
 .tl-ms-col.top { background: color-mix(in srgb, var(--c, var(--milestone)) 16%, transparent); }
+
+/* ---- Group colours as task colours ---------------------------------------- */
+
+.group-swatches { margin-top: 8px; }
+.swatch-group {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 3px; font: inherit; font-size: 12px;
+  border: 1px solid var(--line-strong); border-radius: 14px; background: #fff; cursor: pointer; color: var(--text);
+}
+.swatch-group .swatch { width: 18px; height: 18px; cursor: inherit; }
+.swatch-group:hover { border-color: var(--accent); }
+.swatch-group.on { box-shadow: 0 0 0 2px var(--text); border-color: transparent; }
